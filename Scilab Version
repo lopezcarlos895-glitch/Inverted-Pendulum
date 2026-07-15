@@ -1,0 +1,141 @@
+clf
+//Parameters
+M = 1 //Mass of Cart
+m = 0.5 //Mass of pendulum
+g = -9.8 //Gravitational Acceleration Constant
+L = 2 //Length of Pendulum
+b = 1 //Damping Term between the cart and the ground
+d = 1 //Damping Term between the cart and the ground
+//Setting up Matrices
+/* X_dot = Ax + Bu and y = Cx + Du
+Where A is the state matrix, x is the state vector, B is the input matrix and u is the input vector. C is the output matrix, and D is the feed through matrix (in this case 0).
+X_ddot = (d/dt)[position, velocity, angle, angular velocity]
+*/
+
+
+c1 = (-m*g)/M //Dummy variable for x_ddot's theta coefficeint
+c2 = (-b*d)/(M*L)
+c3 = -b*(g*(M+m))/(M*L)
+
+A = [0 1 0 0;
+     0 (-d/M) ((b*m*g)/M) 0;
+     0 0 0 1;
+     0 c2 c3 0]
+     
+B = [0      ;
+     1/M    ;
+     0      ;
+     -b/(M*L)]
+     
+C = [1 0 1 0]
+D = 0
+
+// Verifying Controllability
+C_mat = cont_mat(A,B) //Getting Controllability Matrix
+Rnk = rank(C_mat) //If rank is equal to the dimension of A. Expecting 4 in this case (A is 4x4)
+S = spec(A) //If Controllable, we need to verify the Eigenvalues, want ALL <0
+
+//Pole Placement. 
+p1 = [-1.2, -1.4, -1.4, -1.1]
+p2 = [-1.5, -1.7, -2, -1.4]
+p3= [-2, -2.3, -2.1, -2]
+
+
+/*
+This system requires pole placement since at least 1 pole is positive. 
+We need to calculate the gain k to ensure our desired eigenvalues.
+*/
+
+k1 = ppol(A,B, p1)
+k2 = ppol(A,B,p2)
+k3 = ppol(A,B, p3)
+
+//Verifying poles are what we placed in the previous section.
+e_k1 = spec(A-B*k1)
+e_k2 = spec(A-B*k2)
+e_k3 = spec(A-B*k3)
+
+//Solving ODE's
+t = 0:0.05:10 //Time for system response
+A_cl = A-B*k3 //Our Closed Loop System Response
+sys_cl = syslin('c', A_cl, B, C,D)
+y0 = [-1;0;%pi/2+.1;0]
+t0 = 0
+
+function x_ddot = f(t,y)
+    x_ddot = A_cl*y
+endfunction
+
+y = ode(y0,t0,t, f)
+//Plotting Responses
+u = ones(1, length(t)); // Unit step input
+
+
+/*
+
+//Step Response
+
+y_step = csim('step', t, sys_cl); // Simulate step response directly
+subplot(2,1,1)
+plot(t,y_step)
+
+*/
+//Time Response for integrated functions
+pos = y(1,:)
+vel = y(2,:)
+theta = y(3,:)
+theta_dot = y(4,:)
+
+/*
+subplot(2,1,2)
+plot(t, pos, 'r-', t, vel, 'g--', t, theta,'c'  ,t, theta_dot,'b--' );
+
+*/
+
+h_fig = figure;
+h_axes = gca();
+h_axes.data_bounds = [-3, -3; 3, 3];
+xv_r =[]
+
+// Set the axis limits: [xmin, ymin; xmax, ymax]
+// Disable auto-scaling to keep exactly the bounds you set
+h_axes.tight_limits = "on";
+
+for i = 1:length(theta)
+        
+    xrect(pos(i),3,5,2)
+    
+    /*
+    arcs = [pos(i), pos(i)+5;
+            1,1;
+            0,0;
+            1,1;
+            1,1;
+            360*64,360*64]
+    
+    xarcs(arcs)
+    xv0 = pos(i)+4
+    yv0 = 2
+    */
+
+    xv_rr(i) = pos(i) + 3 + L*(1-cos((theta(i))))
+    xv_l(i) = pos(i)+3
+    xv = [xv_l(i),xv_rr(i)]
+    yv_l(i) = 2
+    yv_rr(i) = 2+ 2*(1-sin((theta(i)))) 
+    yv = [yv_l(i),yv_rr(i)]   
+    xsegs(xv,yv)
+
+    drawlater();
+
+    h_axes = gca();
+    h_axes.data_bounds = [-3, -3; 6, 6];
+    /*
+    xarcs(arcs);
+    */
+    
+    
+    drawnow();
+    clf;
+
+end
